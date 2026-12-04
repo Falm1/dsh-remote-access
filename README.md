@@ -1,6 +1,11 @@
 # dsh-remote-access
 
-把**另一台机器**的 DSH Host 接进当前这份 DSH Desktop 的窗口：工作区、会话、模型、插件、余额全部来自那台机器，界面还是本机这一套。侧栏底部一个「网关」入口，点一下就切换——切换的是 transport，不是开新页面、也不套 webview。
+把**另一台机器**的 DSH 接进当前这份 DSH Desktop 的窗口：侧栏底部一个「网关」入口，选一台远端机器，主窗口里就铺开它的工作区（会话、模型、插件、余额都来自那台机器），右下角一个小胶囊「← 本机」切回来。
+
+两点如实说明：
+
+- 远端那份以 `?embed=1` 打开，会隐藏它自己的侧栏，所以看到的是内容区，不是"另一个带侧栏的窗口"；
+- 这不是"改写请求让本地 UI 直连远端 Host"。DSH Desktop 的 transport 由 Electron 壳在隔离世界注入，页面世界拿不到（本插件 0.2.5–0.2.7 试过 `__DSH_TRANSPORT__` + fetch/WS 补丁，日志证明 hook 能跑但永远看不到该对象），所以采用 webview 承载远端 UI。
 
 - 默认只走局域网，不需要 DSH 账号、不经任何第三方中转；也可以把本机网关挂到自己的公网入口上（见「公网入口」）；
 - 两端都装本插件即可互相进入对方的工作区；
@@ -20,7 +25,7 @@ nginx 侧要点：`proxy_http_version 1.1` + 透传 `Upgrade`/`Connection`（`/a
 
 DSH Desktop 是单 Host 架构：壳启动时只加载本机 Host 上报的 URL，主窗口禁止跨源导航，客户端凭据是绑定 hostname+port 的签名 cookie。所以「换 Host」只能在页面内部换传输层：
 
-1. **Host 半**（主机进程）：在本机起一个带配对认证的反向代理（默认 `0.0.0.0:8790`），用本机 token 自举出宿主 cookie，转发时把 `Host`/`Origin`/`Referer` 改写成 `127.0.0.1:<webPort>`，WebSocket 一起隧道；另开一条 `/r/<token>/**` 的跨源通道，带 CORS、靠路径 token 认人，专门给「远端页面直连本机 Host」用。
+1. **Host 半**（主机进程）：在本机起一个带配对认证的反向代理（默认 `0.0.0.0:8790`），用本机 token 自举出宿主 cookie，转发时把 `Host`/`Origin`/`Referer` 改写成 `127.0.0.1:<webPort>`，WebSocket 一起隧道；另开一条 `/r/<token>/**` 的跨源通道（带 CORS、靠路径 token 认人），用于脚本/诊断直连本机 Host。
 2. **注入钩子**：选过远端网关后，插件通过 `webserver/index-inject` 往页面 head 注入一小段脚本，把 `fetch` / `WebSocket` / `EventSource` 与 `__DSH_TRANSPORT__.streamBaseUrl` 一起重定向到 `<远端>/r/<token>`。于是这份界面拉到的东西全来自远端。
 3. **Client 半**：侧栏 `sidebar.footer.action` 里的「网关」按钮，列出本机与 `gateways`；点远端 = `POST /__remote/target` 写配置、刷新页面。
 
