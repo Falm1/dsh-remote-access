@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Remote Access",
+    "description": "Expose this machine's DSH Desktop to another machine's DSH browser tab over the LAN.",
+    "detail": "Runs a pairing-authenticated reverse proxy on a LAN port and forwards to the local DSH web server with its own credentials. Open http://127.0.0.1:8790/pair on this machine to get the pairing link."
+  }
+}
