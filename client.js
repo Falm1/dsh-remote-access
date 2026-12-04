@@ -118,12 +118,19 @@ window.__ModuleLoader__.load({
     }
 
     async function selectTarget(id) {
-      const res = await fetch('/__remote/target', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ target: id }),
-      })
-      if (!res.ok) throw new Error(String(res.status))
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), 8000)
+      try {
+        const res = await fetch('/__remote/target', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ target: id }),
+          signal: controller.signal,
+        })
+        if (!res.ok) throw new Error(String(res.status))
+      } finally {
+        clearTimeout(timer)
+      }
     }
 
     function Panel({ state, close, onChanged }) {
@@ -459,6 +466,7 @@ window.__ModuleLoader__.load({
     function RemoteWorkspace() {
       const active = useRemote()
       const hostRef = React.useRef(null)
+      const [status, setStatus] = React.useState({ kind: 'loading' })
 
       React.useEffect(() => {
         const host = hostRef.current
@@ -468,8 +476,20 @@ window.__ModuleLoader__.load({
         view.setAttribute('allowpopups', '')
         view.setAttribute('src', active.url)
         view.style.cssText = 'display:flex;flex:1 1 auto;width:100%;height:100%;border:0;background:var(--dsw-alias-bg-base)'
+        view.setAttribute('allowpopups', '')
+        const fail = event => {
+          const code = event?.errorCode ?? ''
+          const desc = event?.errorDescription ?? ''
+          if (code === -3) return // 主动中止不算失败
+          setStatus({ kind: 'failed', code: String(code), desc: String(desc) })
+        }
+        view.addEventListener('did-fail-load', fail)
+        view.addEventListener('did-finish-load', () => setStatus({ kind: 'ok' }))
         host.appendChild(view)
-        return () => view.remove()
+        return () => {
+          view.removeEventListener('did-fail-load', fail)
+          view.remove()
+        }
       }, [active && active.url])
 
       if (!active) return null
@@ -485,6 +505,58 @@ window.__ModuleLoader__.load({
           },
         },
         h('div', { ref: hostRef, style: { flex: '1 1 auto', display: 'flex', minWidth: 0 } }),
+        status.kind === 'failed'
+          ? h(
+              'div',
+              {
+                style: {
+                  position: 'absolute',
+                  left: 24,
+                  top: 24,
+                  maxWidth: 520,
+                  padding: '14px 16px',
+                  borderRadius: 10,
+                  border: '1px solid var(--dsw-alias-border-l1)',
+                  background: 'var(--dsw-alias-bg-overlay, var(--dsw-alias-bg-layer-1))',
+                  color: 'var(--dsw-alias-label-primary)',
+                  boxShadow: '0 10px 30px rgba(0,0,0,.18)',
+                  font: 'inherit',
+                  fontSize: 13,
+                  lineHeight: 1.55,
+                  zIndex: 9992,
+                },
+              },
+              h('div', { style: { fontWeight: 600, marginBottom: 6 } }, IS_ZH ? '远端页面没打开' : 'Remote page failed to load'),
+              h('div', { style: { color: 'var(--dsw-alias-label-secondary)', wordBreak: 'break-all' } },
+                active.url,
+                h('br'),
+                `${status.code} ${status.desc}`,
+              ),
+              h(
+                'div',
+                { style: { marginTop: 10, display: 'flex', gap: 8 } },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    onClick: () => window.open(active.url, '_blank'),
+                    style: {
+                      height: 28,
+                      padding: '0 12px',
+                      borderRadius: 6,
+                      border: '1px solid var(--dsw-alias-border-l1)',
+                      background: 'var(--dsw-alias-bg-layer-2)',
+                      color: 'var(--dsw-alias-label-primary)',
+                      cursor: 'pointer',
+                      font: 'inherit',
+                      fontSize: 12,
+                    },
+                  },
+                  IS_ZH ? '用浏览器打开试试' : 'Open in browser',
+                ),
+              ),
+            )
+          : null,
         h(
           'button',
           {
