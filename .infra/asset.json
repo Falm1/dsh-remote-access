@@ -1,0 +1,13 @@
+{
+  "id": "dsh-remote-access",
+  "name": "DSH 远程访问",
+  "kind": "service",
+  "local_url": "http://192.168.1.117:8790",
+  "port": 8790,
+  "exposure": "lan",
+  "auth": "配对 token + SameSite cookie（~/.dsh/remote-access/token）",
+  "group": "agents",
+  "blurb": "把本机 DSH Desktop 的 GUI 通过局域网交给另一台机器的 DSH 浏览器标签页",
+  "notes": "DSH desktop profile 插件 @local/dsh-remote-access，源码 /Users/falm/infra/dsh-remote-access；只监听内网网段，/pair 仅回环；宿主 web server 仍绑 127.0.0.1:52263",
+  "agent": "lead"
+}

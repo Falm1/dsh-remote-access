@@ -35,6 +35,8 @@ const DEFAULTS = {
   gateways: [],
   /** 选中的远端网关 id（工作区来自哪台机器）；null = 本机。 */
   target: null,
+  /** 本机的公网入口（如 https://dshgw.falm.asia），配了就在 /pair 页给出公网配对链接。 */
+  publicUrl: '',
 }
 
 /** IPv4 网段匹配；IPv4-mapped IPv6 先归一化。 */
@@ -407,6 +409,8 @@ export function apply(ctx) {
       iface: name,
       url: `http://${address}:${port}/?pair=${token}`,
     }))
+    const publicBase = String(settingsCache?.publicUrl ?? '').trim().replace(/\/+$/, '')
+    if (publicBase) items.unshift({ iface: '公网', url: `${publicBase}/?pair=${token}` })
     const rows = items.length
       ? items.map(item => `<li>
           <div class="meta"><span class="iface">${escapeHtml(item.iface)}</span><span class="addr">${escapeHtml(item.url.replace(/^http:\/\//, '').replace(/\/\?pair=.*$/, ''))}</span></div>
