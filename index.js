@@ -107,9 +107,13 @@ const TRANSPORT_HOOK = [
   '        }',
   '      } catch (err) { /* 读不到就按本机跑 */ }',
   '    }',
-  '    if (!target || !target.origin || !target.token) return;',
+  '    if (!target || !target.origin || !target.token) {',
+  '      try { var nb = new XMLHttpRequest(); nb.open("POST", "/__remote/client-log", true); nb.send(JSON.stringify({ entry: "hook: no target" })); } catch (e) {}',
+  '      return;',
+  '    }',
   '    globalThis.__DSHRA_TARGET__ = target;',
   '    globalThis.__DSHRA_APPLIED__ = true;',
+  '    try { var beacon = new XMLHttpRequest(); beacon.open("POST", "/__remote/client-log", true); beacon.send(JSON.stringify({ entry: "hook: " + target.name + " -> " + target.origin })); } catch (e) {}',
   '    var base = String(target.origin).replace(/\\/+$/, "") + "/r/" + encodeURIComponent(target.token);',
   '    var localOrigin = location.origin;',
   '    function rewrite(input) {',
@@ -557,6 +561,14 @@ for (const b of document.querySelectorAll('button.copy')) {
       if (!isLoopback) { sendJson(res, 403, { error: '配对页只允许在本机打开' }); return }
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
       res.end(pairPage(req))
+      return
+    }
+    if (parsed.pathname === '/__remote/client-log' && req.method === 'GET') {
+      if (!isLoopback) { sendJson(res, 403, { error: 'client-log 只允许本机读取' }); return }
+      const file = join(os.homedir(), '.dsh', 'remote-access', 'client-log.jsonl')
+      const text = await readFile(file, 'utf8').catch(() => '')
+      const lines = text.trim().split('\n').filter(Boolean).slice(-30)
+      sendJson(res, 200, { lines })
       return
     }
     if (parsed.pathname === '/__remote/client-log' && req.method === 'POST') {
