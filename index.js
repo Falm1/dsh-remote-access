@@ -27,7 +27,7 @@ const HOP_BY_HOP = new Set([
   'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization',
   'te', 'trailer', 'transfer-encoding', 'upgrade',
 ])
-const PLUGIN_VERSION = '0.2.3'
+const PLUGIN_VERSION = '0.2.4'
 const DEFAULTS = {
   enabled: true,
   port: 8790,
@@ -77,6 +77,17 @@ function lanAddresses() {
     }
   }
   return out
+}
+
+/**
+ * 管理端点（/pair、/__remote/*）只给真的在本机打开的页面。
+ * 经阿里云入口进来的请求，TCP 源地址也是 127.0.0.1（frpc 跑在本机），
+ * 所以只认 Host 头：必须是 127.0.0.1 / localhost。
+ */
+function localHostHeader(req) {
+  const host = String(req.headers.host ?? '').toLowerCase()
+  const name = host.replace(/:\d+$/, '')
+  return name === '127.0.0.1' || name === 'localhost' || name === '[::1]' || name === '::1'
 }
 
 function escapeHtml(s) {
@@ -559,6 +570,12 @@ for (const b of document.querySelectorAll('button.copy')) {
     const isLoopback = ip === '127.0.0.1' || ip === '::1'
 
     // 2) 仅本机的辅助页面
+    // 公网入口也能打到这些端点（frpc 从本机连入，源地址是回环），所以按 Host 头挡
+    if (!localHostHeader(req) && (parsed.pathname === '/pair' || parsed.pathname.startsWith('/__remote/'))) {
+      sendJson(res, 404, { error: 'not found' })
+      return
+    }
+
     if (parsed.pathname === '/pair') {
       if (!isLoopback) { sendJson(res, 403, { error: '配对页只允许在本机打开' }); return }
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })

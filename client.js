@@ -413,18 +413,20 @@ window.__ModuleLoader__.load({
         // 先同步 transport，再挂 UI：页面配置与这份页面实际用的 transport 不一致时刷新一次。
         // 只尝试一次：真正的重试由人来做（⌘R），避免配置不一致时把窗口刷成循环。
         const attempt = () => {
-          const key = 'dshra-reload-tried'
-          if (sessionStorage.getItem(key) === '1') return
+          // 每个目标值只自动刷一次：换网关后仍会自动刷，但同一个坏目标不会把窗口刷成循环。
+          const prefix = 'dshra-reload-tried:'
           fetch('/__remote/gateways', { cache: 'no-store' })
             .then(res => (res.ok ? res.json() : null))
             .then(data => {
               if (!data) return
               const applied = Boolean(globalThis.__DSHRA_TARGET__ || globalThis.__DSHRA_APPLIED__)
               const wanted = Boolean(data.target)
+              const key = prefix + String(data.target ?? 'local')
               if (applied === wanted) {
                 sessionStorage.removeItem(key)
                 return
               }
+              if (sessionStorage.getItem(key) === '1') return
               sessionStorage.setItem(key, '1')
               location.reload()
             })
