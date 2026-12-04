@@ -349,6 +349,10 @@ window.__ModuleLoader__.load({
           .then(data => {
             if (cancelled) return
             setState({ gateways: Array.isArray(data.gateways) ? data.gateways : [], target: data.target ?? null, error: '' })
+            if (!sessionStorage.getItem('dshra-diag')) {
+              sessionStorage.setItem('dshra-diag', '1')
+              beacon(`diag target=${data.target ?? '-'} injected=${Boolean(globalThis.__DSHRA_TARGET__)} boot=${Boolean(globalThis.__DSH_BOOT__)} href=${location.href}`)
+            }
           })
           .catch(() => {
             if (!cancelled) setState(prev => ({ ...prev, error: t.failed }))

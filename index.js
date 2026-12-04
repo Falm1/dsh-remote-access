@@ -93,6 +93,20 @@ const TRANSPORT_HOOK = [
   '(function () {',
   '  try {',
   '    var target = globalThis.__DSHRA_TARGET__;',
+  '    if (!target) {',
+  '      try {',
+  '        var xhr = new XMLHttpRequest();',
+  '        xhr.open("GET", "/__remote/gateways", false);',
+  '        xhr.send(null);',
+  '        var data = JSON.parse(xhr.responseText);',
+  '        if (data && data.target) {',
+  '          var list = data.gateways || [];',
+  '          for (var i = 0; i < list.length; i += 1) {',
+  '            if (list[i] && list[i].id === data.target) target = list[i];',
+  '          }',
+  '        }',
+  '      } catch (err) { /* 读不到就按本机跑 */ }',
+  '    }',
   '    if (!target || !target.origin || !target.token) return;',
   '    var base = String(target.origin).replace(/\\/+$/, "") + "/r/" + encodeURIComponent(target.token);',
   '    var localOrigin = location.origin;',
@@ -584,6 +598,13 @@ for (const b of document.querySelectorAll('button.copy')) {
         upstream: upstream().origin,
         cookieReady: Boolean(upstreamCookie),
         routedHits,
+        target: settingsCache?.target ?? null,
+        injectRows: (() => {
+          try {
+            const rows = ctx.webServer.collectIndexInjections(ctx.connection.browserPeer) || []
+            return rows.filter(row => row?.text === TRANSPORT_HOOK).length
+          } catch { return -1 }
+        })(),
         configFile: join(os.homedir(), '.dsh', 'remote-access', 'config.json'),
         lanUrls: lanAddresses().map(({ name, address }) => ({ iface: name, url: `http://${address}:${port}/?pair=${token}` })),
       })
@@ -845,10 +866,7 @@ for (const b of document.querySelectorAll('button.copy')) {
   // Desktop 的壳是从打包 HTML 起页的（dsh-app://app/），tapIndex 只覆盖 Web fallback；
   // 结构化的 index-inject 表才是壳真正消费的那份，所以两边都挂。
   ctx.on('webserver/index-inject', table => {
-    const target = activeTargetSync()
-    if (!target) return
-    const literal = '{origin:' + JSON.stringify(target.origin) + ',token:' + JSON.stringify(target.token) + ',name:' + JSON.stringify(target.name) + '}'
-    table.push({ kind: 'script', placement: 'head', text: 'globalThis.__DSHRA_TARGET__=' + literal + ';' })
+    // hook 始终注入：它自己同步问 /__remote/gateways，切网关只要刷新页面。
     table.push({ kind: 'script', placement: 'head', text: TRANSPORT_HOOK })
   })
 
@@ -858,10 +876,11 @@ for (const b of document.querySelectorAll('button.copy')) {
   ctx.effect(() =>
     ctx.webServer.tapIndex(html => {
       const target = activeTargetSync()
-      if (!target) return html
-      log(`inject: ${target.origin}/r/… for ${target.name}`)
-      const literal = '{origin:' + JSON.stringify(target.origin) + ',token:' + JSON.stringify(target.token) + ',name:' + JSON.stringify(target.name) + '}'
-      const script = '<script>globalThis.__DSHRA_TARGET__=' + literal + ';</script><script>' + TRANSPORT_HOOK + '</script>'
+      const literal = target
+        ? '<script>globalThis.__DSHRA_TARGET__={origin:' + JSON.stringify(target.origin) + ',token:' + JSON.stringify(target.token) + ',name:' + JSON.stringify(target.name) + '};</script>'
+        : ''
+      if (target) log(`inject: ${target.origin}/r/… for ${target.name}`)
+      const script = literal + '<script>' + TRANSPORT_HOOK + '</script>'
       const head = html.search(/<head[^>]*>/i)
       if (head === -1) return html
       const end = html.indexOf('>', head) + 1
