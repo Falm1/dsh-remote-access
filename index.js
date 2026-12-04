@@ -912,6 +912,77 @@ for (const b of document.querySelectorAll('button.copy')) {
     }),
   )
 
+  // 在界面上直接加/删网关，不用手改 config.json
+  const mutateGateways = async (mutate) => {
+    const settings = await loadSettings()
+    const current = Array.isArray(settings.gateways) ? settings.gateways.slice() : []
+    const next = mutate(current)
+    await saveSettings({ gateways: next })
+    return next.map(describeGateway)
+  }
+
+  ctx.effect(() =>
+    ctx.webServer.register({
+      kind: 'exact',
+      path: '/__remote/gateway-add',
+      handler: async (req, res) => {
+        if (req.method !== 'POST') { sendJson(res, 405, { error: 'POST only' }); return }
+        const origin = String(req.headers.origin ?? '')
+        if (origin && origin !== upstream().origin) { sendJson(res, 403, { error: '只接受本页面的请求' }); return }
+        let body = ''
+        for await (const chunk of req) body += chunk
+        let payload = {}
+        try { payload = JSON.parse(body || '{}') } catch { payload = {} }
+        const input = String(payload.url ?? '').trim()
+        if (!/^https?:\/\//.test(input)) { sendJson(res, 400, { error: '地址要以 http:// 或 https:// 开头' }); return }
+        let originUrl = ''
+        let token = ''
+        try {
+          const parsed = new URL(input)
+          token = parsed.searchParams.get('pair') ?? ''
+          parsed.searchParams.delete('pair')
+          originUrl = parsed.origin
+        } catch { sendJson(res, 400, { error: '地址格式不对' }); return }
+        if (!token) { sendJson(res, 400, { error: '地址里缺 ?pair= 配对 token，请在对方 /pair 页复制整条链接' }); return }
+        const name = String(payload.name ?? '').trim() || `${new URL(originUrl).hostname}`
+        const gateways = await mutateGateways(list => {
+          const rest = list.filter(item => {
+            try {
+              const parsed = new URL(String(item.url ?? ''))
+              parsed.searchParams.delete('pair')
+              return parsed.origin !== originUrl
+            } catch { return true }
+          })
+          rest.push({ name, url: input })
+          return rest
+        })
+        log(`gateway added: ${name} (${originUrl})`)
+        sendJson(res, 200, { gateways })
+      },
+    }),
+  )
+
+  ctx.effect(() =>
+    ctx.webServer.register({
+      kind: 'exact',
+      path: '/__remote/gateway-remove',
+      handler: async (req, res) => {
+        if (req.method !== 'POST') { sendJson(res, 405, { error: 'POST only' }); return }
+        const origin = String(req.headers.origin ?? '')
+        if (origin && origin !== upstream().origin) { sendJson(res, 403, { error: '只接受本页面的请求' }); return }
+        let body = ''
+        for await (const chunk of req) body += chunk
+        const index = Number(JSON.parse(body || '{}').index)
+        const settings = await loadSettings()
+        const list = Array.isArray(settings.gateways) ? settings.gateways.slice() : []
+        if (!Number.isInteger(index) || index < 0 || index >= list.length) { sendJson(res, 400, { error: '没有这个网关' }); return }
+        list.splice(index, 1)
+        await saveSettings({ gateways: list })
+        sendJson(res, 200, { gateways: list.map(describeGateway) })
+      },
+    }),
+  )
+
   // 让运行中的 GUI 重新加载（改了 client bundle / 注入脚本后免手动 ⌘R）
   ctx.effect(() =>
     ctx.webServer.register({

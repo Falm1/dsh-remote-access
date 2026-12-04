@@ -16,13 +16,11 @@ DSH Desktop 是单 Host 架构：壳启动时只加载本机 Host 上报的 URL�
 
 ## 安装（另一台 DSH）
 
-一条命令（已实测，`dsh plugin add` 会自动写进 profile 的 bundles）：
-
 ```bash
-dsh plugin add github:Falm1/dsh-remote-access
+git clone https://github.com/Falm1/dsh-remote-access.git
 ```
 
-装完重载插件或重启 DSH。也可以在 DSH 里用插件管理器的 `install_bundle` 指向已 clone 的**绝对目录**；或者 clone 后把目录加进 `~/.dsh/profiles/<profile>/package.json` 的依赖与 `dsh.profile.bundles`。
+然后在 DSH 的插件管理器里把这个目录作为 bundle 安装（`plugin_manager` 的 `install_bundle`，target 填**绝对路径**），或者把目录加进 `~/.dsh/profiles/<profile>/package.json` 的依赖并列入 `dsh.profile.bundles`。装完重载插件或重启 DSH。
 
 包结构（DSH 插件规范）：
 

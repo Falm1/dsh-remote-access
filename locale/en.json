@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Remote Access",
-    "description": "Expose this machine's DSH Desktop to another machine's DSH browser tab over the LAN.",
-    "detail": "Runs a pairing-authenticated reverse proxy on a LAN port and forwards to the local DSH web server with its own credentials. Open http://127.0.0.1:8790/pair on this machine to get the pairing link."
+    "description": "Use another machine's DSH as this window's workspace: switch local/remote gateways from the sidebar, with workspaces, sessions and models coming from that machine.",
+    "detail": "Runs a pairing-authenticated reverse proxy (port 8790) plus an /r/<token> CORS channel; picking a remote gateway injects a boot script that repoints the page transport, keeping the UI while data comes from the remote Host. Gateways can be added/removed right in the panel; config lives in ~/.dsh/remote-access/config.json."
   }
 }
