@@ -27,7 +27,7 @@ const HOP_BY_HOP = new Set([
   'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization',
   'te', 'trailer', 'transfer-encoding', 'upgrade',
 ])
-const PLUGIN_VERSION = '0.2.8'
+const PLUGIN_VERSION = '0.2.9'
 const DEFAULTS = {
   enabled: true,
   port: 8790,
@@ -84,10 +84,23 @@ function lanAddresses() {
  * 经阿里云入口进来的请求，TCP 源地址也是 127.0.0.1（frpc 跑在本机），
  * 所以只认 Host 头：必须是 127.0.0.1 / localhost。
  */
+/**
+ * 判断请求是不是「真的在本机发起」：
+ * 经过 nginx / frpc 进来时，源地址会被伪装成 127.0.0.1，所以不能只看 socket 地址，
+ * 还要看代理头（x-forwarded-for / x-real-ip / x-forwarded-proto）——有这些就一律不算本机。
+ */
+function loopbackOnly(req) {
+  const forwarded = req.headers['x-forwarded-for'] ?? req.headers['x-real-ip'] ?? req.headers['x-forwarded-proto']
+  if (forwarded) return false
+  const ip = String(req.socket.remoteAddress ?? '')
+  return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1'
+}
+
 function localHostHeader(req) {
   const host = String(req.headers.host ?? '').toLowerCase()
   const name = host.replace(/:\d+$/, '')
-  return name === '127.0.0.1' || name === 'localhost' || name === '[::1]' || name === '::1'
+  if (!(name === '127.0.0.1' || name === 'localhost' || name === '[::1]' || name === '::1')) return false
+  return loopbackOnly(req)
 }
 
 function escapeHtml(s) {
@@ -610,7 +623,7 @@ for (const b of document.querySelectorAll('button.copy')) {
     }
 
     const ip = normalizeIp(req.socket.remoteAddress)
-    const isLoopback = ip === '127.0.0.1' || ip === '::1'
+    const isLoopback = loopbackOnly(req)
 
     // 2) 仅本机的辅助页面
     // 公网入口也能打到这些端点（frpc 从本机连入，源地址是回环），所以按 Host 头挡
@@ -1089,8 +1102,7 @@ for (const b of document.querySelectorAll('button.copy')) {
       kind: 'exact',
       path: '/__remote/reload',
       handler: async (req, res) => {
-        const ip = normalizeIp(req.socket.remoteAddress)
-        if (ip !== '127.0.0.1' && ip !== '::1') { sendJson(res, 403, { error: '只允许本机' }); return }
+        if (!loopbackOnly(req)) { sendJson(res, 403, { error: '只允许本机' }); return }
         try {
           const url = ctx.connection.authenticatedUrl(ctx.webServer.getOrigin() + '/')
           const first = await fetch(url, { redirect: 'manual' })
