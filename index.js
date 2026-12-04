@@ -27,6 +27,7 @@ const HOP_BY_HOP = new Set([
   'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization',
   'te', 'trailer', 'transfer-encoding', 'upgrade',
 ])
+const PLUGIN_VERSION = '0.2.3'
 const DEFAULTS = {
   enabled: true,
   port: 8790,
@@ -113,6 +114,7 @@ const TRANSPORT_HOOK = [
   '    }',
   '    globalThis.__DSHRA_TARGET__ = target;',
   '    globalThis.__DSHRA_APPLIED__ = true;',
+  '    try { document.title = "DSH ⟷ " + target.name; } catch (e) {}',
   '    try { var beacon = new XMLHttpRequest(); beacon.open("POST", "/__remote/client-log", true); beacon.send(JSON.stringify({ entry: "hook: " + target.name + " -> " + target.origin })); } catch (e) {}',
   '    var base = String(target.origin).replace(/\\/+$/, "") + "/r/" + encodeURIComponent(target.token);',
   '    var localOrigin = location.origin;',
@@ -612,6 +614,7 @@ for (const b of document.querySelectorAll('button.copy')) {
         upstream: upstream().origin,
         cookieReady: Boolean(upstreamCookie),
         routedHits,
+        version: PLUGIN_VERSION,
         target: settingsCache?.target ?? null,
         injectRows: (() => {
           try {

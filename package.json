@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-remote-access",
-  "version": "0.2.0",
+  "version": "0.2.3",
   "private": true,
   "type": "module",
   "description": "把另一台机器的 DSH 接成当前窗口的工作区：侧栏「网关」入口切换本机/远端网关，切换后工作区、会话、模型全部来自那台机器（不覆盖、不嵌页面）",
