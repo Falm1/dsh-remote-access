@@ -269,6 +269,28 @@ window.__ModuleLoader__.load({
               'button',
               {
                 type: 'button',
+                title: '在浏览器打开',
+                disabled: !usable || busy,
+                onClick: () => window.open(gateway.url, '_blank'),
+                style: {
+                  flex: '0 0 auto',
+                  width: 22,
+                  height: 22,
+                  border: 'none',
+                  borderRadius: 5,
+                  background: 'transparent',
+                  color: 'var(--dsw-alias-label-secondary)',
+                  cursor: usable ? 'pointer' : 'default',
+                  fontSize: 12,
+                  lineHeight: 1,
+                },
+              },
+              '↗',
+            ),
+            h(
+              'button',
+              {
+                type: 'button',
                 title: t.remove,
                 disabled: busy,
                 onClick: () => drop(index),
