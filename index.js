@@ -27,7 +27,7 @@ const HOP_BY_HOP = new Set([
   'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization',
   'te', 'trailer', 'transfer-encoding', 'upgrade',
 ])
-const PLUGIN_VERSION = '0.2.7'
+const PLUGIN_VERSION = '0.2.8'
 const DEFAULTS = {
   enabled: true,
   port: 8790,

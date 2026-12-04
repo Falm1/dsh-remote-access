@@ -1,9 +1,12 @@
 /**
- * dsh-remote-access/client：侧栏底部的「网关」入口（不嵌页面、不覆盖）。
+ * dsh-remote-access/client：侧栏底部的「网关」入口 + 整窗工作区容器。
  *
- * 选一个远端网关 → POST /__remote/target → 页面重载。Host 半个在 index 里注入的启动脚本
- * 会把这份页面的 transport 指到 `http://<远端>:8790/r/<token>`，于是工作区、会话、模型、
- * 配置全部来自那台机器，而界面还是同一套 DSH UI。选「本机 DSH」就切回来。
+ * 选远端网关 → POST /__remote/target（记住选择）+ 在窗口里铺一层 <webview>，里面就是
+ * 那台机器的 DSH；远端那份以 ?embed=1 打开，自己的侧栏隐藏，看起来就像换了工作区。
+ * 右下角一个小胶囊「← 本机」切回本机，不画顶栏、不弹新页。
+ *
+ * 之所以不用「改写 transport 直连远端 Host」：DSH Desktop 的 transport 由壳在隔离世界注入，
+ * 页面世界拿不到（client-log 实测 hook 能跑、但永远看不到 __DSH_TRANSPORT__）。
  */
 window.__ModuleLoader__.load({
   id: '@local/dsh-remote-access',
@@ -32,6 +35,47 @@ window.__ModuleLoader__.load({
       cancel: IS_ZH ? '取消' : 'Cancel',
       remove: IS_ZH ? '移除这个网关' : 'Remove this gateway',
       namePlaceholder: IS_ZH ? '名字（例如 hspc）' : 'Name (e.g. hspc)',
+    }
+
+    /** 被嵌进来的那一份 GUI 不画入口、并隐藏自己的侧栏，看起来只是一个内容区。 */
+    const EMBED = (() => {
+      try {
+        return new URLSearchParams(location.search).get('embed') === '1'
+      } catch {
+        return false
+      }
+    })()
+
+    const IS_ELECTRON = typeof navigator !== 'undefined' && /Electron/i.test(navigator.userAgent || '')
+
+    /** 当前正在展示的远端工作区（null = 本机）。 */
+    const remote = {
+      active: null,
+      listeners: new Set(),
+      set(next) {
+        remote.active = next
+        for (const fn of remote.listeners) fn()
+      },
+      subscribe(fn) {
+        remote.listeners.add(fn)
+        return () => remote.listeners.delete(fn)
+      },
+    }
+
+    function useRemote() {
+      const [, force] = React.useState(0)
+      React.useEffect(() => remote.subscribe(() => force(n => n + 1)), [])
+      return remote.active
+    }
+
+    function embeddedUrl(url) {
+      try {
+        const parsed = new URL(url, location.href)
+        parsed.searchParams.set('embed', '1')
+        return parsed.toString()
+      } catch {
+        return url
+      }
     }
 
     function endpointOf(url) {
@@ -80,10 +124,9 @@ window.__ModuleLoader__.load({
         body: JSON.stringify({ target: id }),
       })
       if (!res.ok) throw new Error(String(res.status))
-      location.reload()
     }
 
-    function Panel({ state, close }) {
+    function Panel({ state, close, onChanged }) {
       const [busy, setBusy] = React.useState(false)
       const [error, setError] = React.useState('')
       const [form, setForm] = React.useState(false)
@@ -108,7 +151,7 @@ window.__ModuleLoader__.load({
           setForm(false)
           setDraftName('')
           setDraftUrl('')
-          location.reload()
+          if (typeof onChanged === 'function') await onChanged()
         } catch (err) {
           setBusy(false)
           setError(`${t.failed}: ${err.message}`)
@@ -118,7 +161,7 @@ window.__ModuleLoader__.load({
         setBusy(true)
         try {
           await removeGateway(index)
-          location.reload()
+          if (typeof onChanged === 'function') await onChanged()
         } catch (err) {
           setBusy(false)
           setError(`${t.failed}: ${err.message}`)
@@ -132,6 +175,13 @@ window.__ModuleLoader__.load({
         setError('')
         try {
           await selectTarget(id)
+          if (id === null) remote.set(null)
+          else {
+            const gateway = gateways.find(item => item.id === id)
+            if (gateway) remote.set({ id, name: gateway.name, url: embeddedUrl(gateway.url) })
+          }
+          setBusy(false)
+          close()
         } catch (err) {
           setBusy(false)
           setError(`${t.failed}: ${err.message}`)
@@ -342,25 +392,23 @@ window.__ModuleLoader__.load({
       const [open, setOpen] = React.useState(false)
       const [state, setState] = React.useState({ gateways: [], target: null, error: '' })
 
-      React.useEffect(() => {
-        let cancelled = false
+      const load = React.useCallback(() => {
         fetch('/__remote/gateways', { cache: 'no-store' })
           .then(res => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))))
           .then(data => {
-            if (cancelled) return
-            setState({ gateways: Array.isArray(data.gateways) ? data.gateways : [], target: data.target ?? null, error: '' })
-            if (!sessionStorage.getItem('dshra-diag')) {
-              sessionStorage.setItem('dshra-diag', '1')
-              beacon(`diag target=${data.target ?? '-'} injected=${Boolean(globalThis.__DSHRA_TARGET__)} boot=${Boolean(globalThis.__DSH_BOOT__)} href=${location.href}`)
-            }
+            const gateways = Array.isArray(data.gateways) ? data.gateways : []
+            setState({ gateways, target: data.target ?? null, error: '' })
+            // 页面重载后把上次选中的远端恢复出来（不再改写 transport，只是把 webview 铺回去）
+            const saved = data.target ? gateways.find(item => item.id === data.target) : null
+            if (saved && !remote.active) remote.set({ id: saved.id, name: saved.name, url: embeddedUrl(saved.url) })
+            if (!saved && remote.active) remote.set(null)
           })
-          .catch(() => {
-            if (!cancelled) setState(prev => ({ ...prev, error: t.failed }))
-          })
-        return () => {
-          cancelled = true
-        }
-      }, [open])
+          .catch(() => setState(prev => ({ ...prev, error: t.failed })))
+      }, [])
+
+      React.useEffect(() => {
+        load()
+      }, [open, load])
 
       const active = state.target ? state.gateways.find(gateway => gateway.id === state.target) : null
       const applied = Boolean(globalThis.__DSHRA_TARGET__ || globalThis.__DSHRA_APPLIED__)
@@ -403,39 +451,97 @@ window.__ModuleLoader__.load({
             props.wide ? h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, label) : null,
           ),
         ),
-        open ? h(Panel, { state, close: () => setOpen(false) }) : null,
+        open ? h(Panel, { state, close: () => setOpen(false), onChanged: load }) : null,
       )
+    }
+
+    /** 整窗的远端工作区：一个 webview + 右下角「← 本机」胶囊，不画顶栏。 */
+    function RemoteWorkspace() {
+      const active = useRemote()
+      const hostRef = React.useRef(null)
+
+      React.useEffect(() => {
+        const host = hostRef.current
+        if (!active || !host) return undefined
+        const view = document.createElement('webview')
+        view.setAttribute('partition', 'persist:dsh-remote-access')
+        view.setAttribute('allowpopups', '')
+        view.setAttribute('src', active.url)
+        view.style.cssText = 'display:flex;flex:1 1 auto;width:100%;height:100%;border:0;background:var(--dsw-alias-bg-base)'
+        host.appendChild(view)
+        return () => view.remove()
+      }, [active && active.url])
+
+      if (!active) return null
+      return h(
+        'div',
+        {
+          style: {
+            position: 'fixed',
+            inset: 0,
+            zIndex: 9990,
+            display: 'flex',
+            background: 'var(--dsw-alias-bg-base)',
+          },
+        },
+        h('div', { ref: hostRef, style: { flex: '1 1 auto', display: 'flex', minWidth: 0 } }),
+        h(
+          'button',
+          {
+            type: 'button',
+            onClick: () => remote.set(null),
+            title: IS_ZH ? '回到本机工作区' : 'Back to local workspace',
+            style: {
+              position: 'fixed',
+              right: 16,
+              bottom: 16,
+              zIndex: 9991,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              height: 30,
+              padding: '0 12px',
+              borderRadius: 999,
+              border: '1px solid var(--dsw-alias-border-l1)',
+              background: 'var(--dsw-alias-bg-overlay, var(--dsw-alias-bg-layer-1))',
+              color: 'var(--dsw-alias-label-primary)',
+              boxShadow: '0 6px 18px rgba(0,0,0,.16)',
+              cursor: 'pointer',
+              font: 'inherit',
+              fontSize: 12,
+            },
+          },
+          IS_ZH ? '← 本机' : '← Local',
+        ),
+      )
+    }
+
+    /** embed=1 的那份：隐藏自己的侧栏，只留内容区。 */
+    function hideChromeForEmbed() {
+      try {
+        const style = document.createElement('style')
+        style.textContent = [
+          '[class*="_sidebarCol"]{display:none!important}',
+          '[class*="_frame"]{grid-template-columns:0 1fr!important}',
+        ].join('\n')
+        document.head.appendChild(style)
+      } catch {
+        /* 忽略 */
+      }
     }
 
     return {
       inject: ['slots'],
       apply(ctx) {
-        // 先同步 transport，再挂 UI：页面配置与这份页面实际用的 transport 不一致时刷新一次。
-        // 只尝试一次：真正的重试由人来做（⌘R），避免配置不一致时把窗口刷成循环。
-        const attempt = () => {
-          // 每个目标值只自动刷一次：换网关后仍会自动刷，但同一个坏目标不会把窗口刷成循环。
-          const prefix = 'dshra-reload-tried:'
-          fetch('/__remote/gateways', { cache: 'no-store' })
-            .then(res => (res.ok ? res.json() : null))
-            .then(data => {
-              if (!data) return
-              const applied = Boolean(globalThis.__DSHRA_TARGET__ || globalThis.__DSHRA_APPLIED__)
-              const wanted = Boolean(data.target)
-              const key = prefix + String(data.target ?? 'local')
-              if (applied === wanted) {
-                sessionStorage.removeItem(key)
-                return
-              }
-              if (sessionStorage.getItem(key) === '1') return
-              sessionStorage.setItem(key, '1')
-              location.reload()
-            })
-            .catch(() => {})
+        if (EMBED) {
+          hideChromeForEmbed()
+          return
         }
-        attempt()
-
         ctx.slots.inject('sidebar.footer.action', () =>
           ctx.slots.register({ name: 'sidebar.footer.action', id: 'remote-gateway', order: 9 }, GatewayButton),
+        )
+        ctx.slots.inject('shell.overlay', () =>
+          ctx.slots.register({ name: 'shell.overlay', id: 'remote-workspace', order: 20 }, RemoteWorkspace),
         )
       },
     }
