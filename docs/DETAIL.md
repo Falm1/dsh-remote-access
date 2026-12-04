@@ -31,3 +31,10 @@ DSH Desktop 单 Host：壳启动时 `runProfile` 绑 `127.0.0.1`、随机端口�
 
 已实测：`/__remote/status` 的 running/cookieReady；`/r/<token>/` 200、错 token 401、OPTIONS 204 且 CORS 头回显；注入表里出现 `__DSHRA_TARGET__` 与 hook；Web 版经代理加载后完整渲染且 `routedHits` 增长；Electron 下侧栏「网关」按钮与面板渲染正常。
 未完成：Desktop 页面重载后的端到端切换（需人工 ⌘R/重启 DSH）；跨机联调（hspc 当时离线）。
+
+## 公网入口（2026-12-04）
+
+- 链路：`https://dshgw.falm.asia` → 阿里云 nginx（8.145.55.251，LE 证书含 6 个 SAN）→ `127.0.0.1:18790` → frps → 本机 frpc（`~/frp/frpc.toml` 的 `mac-dshgw` 8790→18790）→ 插件代理 `127.0.0.1:8790`。
+- nginx 配置在阿里云 `/etc/nginx/conf.d/falm-dshgw.conf`，WebSocket 变量在 `/etc/nginx/conf.d/00-upgrade-map.conf`；18790 没有 ufw 放行，只能本机 nginx 访问。
+- 鉴权只有 `?pair=<token>` 一层（webview 无法弹 basic auth）。token 泄露就删 `~/.dsh/remote-access/token` 再重载插件轮换，旧链接立刻失效。
+- 实测（2026-12-04 23:19）：无 cookie → 401；`/?pair=…` → 302 + Set-Cookie；带 cookie → 200（46188 B）；`/api/remote.mux` 经 TLS → 101；`/r/<token>/` → 200 且带 `access-control-allow-origin`；本地 Electron 台把 target 指向公网网关后 `routedHits` 递增、界面完整。

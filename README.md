@@ -2,9 +2,19 @@
 
 把**另一台机器**的 DSH Host 接进当前这份 DSH Desktop 的窗口：工作区、会话、模型、插件、余额全部来自那台机器，界面还是本机这一套。侧栏底部一个「网关」入口，点一下就切换——切换的是 transport，不是开新页面、也不套 webview。
 
-- 只走局域网，不需要 DSH 账号、不经任何第三方中转；
+- 默认只走局域网，不需要 DSH 账号、不经任何第三方中转；也可以把本机网关挂到自己的公网入口上（见「公网入口」）；
 - 两端都装本插件即可互相进入对方的工作区；
 - 普通浏览器也能用配对链接打开同一份界面。
+
+## 公网入口（可选，2026-12-04 起 falm 环境在用）
+
+不想只限局域网时，把本机代理挂到自己的反向代理上即可，链路上没有第三方中转：
+
+```
+浏览器/远端 DSH ──TLS──> 自建 nginx（dshgw.example.com） ──> 127.0.0.1:<frp 回源端口> ──> frps ──> 本机 127.0.0.1:8790
+```
+
+nginx 侧要点：`proxy_http_version 1.1` + 透传 `Upgrade`/`Connection`（`/api/remote.mux` 是 WebSocket）、`proxy_buffering off`（`/plugins/events` 是 SSE）、`proxy_read_timeout` 放大、`client_max_body_size` 放大。**不要**在这层加 basic auth：DSH 的 webview 弹不出密码框，鉴权仍由 `?pair=<token>` 承担。
 
 ## 它怎么工作
 
