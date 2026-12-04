@@ -363,7 +363,7 @@ window.__ModuleLoader__.load({
       }, [open])
 
       const active = state.target ? state.gateways.find(gateway => gateway.id === state.target) : null
-      const applied = Boolean(globalThis.__DSHRA_TARGET__)
+      const applied = Boolean(globalThis.__DSHRA_TARGET__ || globalThis.__DSHRA_APPLIED__)
       const label = active?.name ? `${t.button}：${active.name}${applied ? '' : '（未生效）'}` : t.button
 
       return h(
@@ -419,7 +419,7 @@ window.__ModuleLoader__.load({
             .then(res => (res.ok ? res.json() : null))
             .then(data => {
               if (!data) return
-              const applied = Boolean(globalThis.__DSHRA_TARGET__)
+              const applied = Boolean(globalThis.__DSHRA_TARGET__ || globalThis.__DSHRA_APPLIED__)
               const wanted = Boolean(data.target)
               if (applied === wanted) {
                 sessionStorage.removeItem(key)

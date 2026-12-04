@@ -108,6 +108,8 @@ const TRANSPORT_HOOK = [
   '      } catch (err) { /* 读不到就按本机跑 */ }',
   '    }',
   '    if (!target || !target.origin || !target.token) return;',
+  '    globalThis.__DSHRA_TARGET__ = target;',
+  '    globalThis.__DSHRA_APPLIED__ = true;',
   '    var base = String(target.origin).replace(/\\/+$/, "") + "/r/" + encodeURIComponent(target.token);',
   '    var localOrigin = location.origin;',
   '    function rewrite(input) {',
